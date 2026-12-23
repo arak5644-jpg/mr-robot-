@@ -14,7 +14,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.12'
+          gradle-version: '8.12.1'
 
       - name: Build
         run: |
@@ -22,20 +22,22 @@ jobs:
             [ -f "$z" ] && unzip -o -q "$z"
           done
 
-          FILE=$(find . -name build.gradle -o -name build.gradle.kts | head -n 1)
+          FILE=$(find . -name build.gradle | head -n 1)
           if [ -z "$FILE" ]; then
             echo "build.gradle not found. Files in repo:"
             find . -type f -not -path './.git/*' | head -n 100
             exit 1
           fi
-
           cd "$(dirname "$FILE")"
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew build
-          else
-            gradle build
-          fi
+
+          # إصلاح \n الحرفية في build.gradle
+          sed -i 's/"\\n */"\n    /g' build.gradle
+
+          # حذف دالة clearAndInit المتعارضة
+          SCREEN=src/main/java/dev/mrrobot/client/MrRobotScreen.java
+          sed -i '/private void clearAndInit() {/,/^    }/d' "$SCREEN"
+
+          gradle build
 
       - uses: actions/upload-artifact@v4
         with:
