@@ -1,10 +1,10 @@
-
 name: Build MR ROBOT CLIENT
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Java 21
@@ -23,21 +23,41 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Build JAR
+      - name: Find Gradle Wrapper
+        id: wrapper
+        shell: bash
         run: |
-          chmod +x gradlew
+          GRADLEW=$(find . -type f -name gradlew | head -n 1)
+
+          if [ -z "$GRADLEW" ]; then
+            echo "ERROR: gradlew not found in repository!"
+            echo "Upload the Gradle Wrapper files first."
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Found Gradle project: $PROJECT_DIR"
+
+      - name: Build JAR
+        working-directory: ${{ steps.wrapper.outputs.project_dir }}
+        run: |
+          chmod +x ./gradlew
           ./gradlew clean build
 
-      - name: Extract and Package JAR
+      - name: Package JAR into ZIP
+        shell: bash
         run: |
           mkdir -p output
-          find . -type f -path "*/build/libs/*.jar" \
+
+          find "${{ steps.wrapper.outputs.project_dir }}" \
+            -type f -path "*/build/libs/*.jar" \
             ! -name "*-sources.jar" \
             ! -name "*-javadoc.jar" \
             -exec cp {} output/ \;
 
           if [ -z "$(ls -A output)" ]; then
-            echo "ERROR: No JAR file found!"
+            echo "ERROR: No JAR files found!"
             exit 1
           fi
 
