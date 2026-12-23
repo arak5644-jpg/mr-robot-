@@ -1,4 +1,3 @@
-
 name: Build MR ROBOT CLIENT
 
 on:
@@ -27,50 +26,46 @@ jobs:
         with:
           gradle-version: '8.12.1'
 
-      - name: Extract project ZIP files
+      - name: Extract and locate project
+        id: project
         shell: bash
         run: |
           shopt -s nullglob
           archives=( *.zip )
-          if (( ${#archives[@]} )); then
-            for archive in "${archives[@]}"; do
-              echo "Extracting: $archive"
-              unzip -o -q "$archive" -d extracted
-            done
-          else
-            echo "No ZIP files found; checking repository files directly."
+          ROOT=.
+          if (( ${#archives[@]} > 1 )); then
+            echo "ERROR: keep only one ZIP in the repository:"
+            printf '%s\n' "${archives[@]}"
+            exit 1
+          elif (( ${#archives[@]} == 1 )); then
+            ROOT="$RUNNER_TEMP/project"
+            unzip -q "${archives[0]}" -d "$ROOT"
           fi
 
-      - name: Locate Gradle project
-        id: project
-        shell: bash
-        run: |
-          FILE=$(find . -type f \( -name build.gradle -o -name build.gradle.kts \) \
-            -not -path './.git/*' -not -path './.gradle/*' \
-            -not -path '*/build/*' -print -quit)
-
+          FILE=$(find "$ROOT" -type f -name build.gradle -not -path '*/build/*' -print -quit)
           if [ -z "$FILE" ]; then
-            echo "ERROR: build.gradle or build.gradle.kts was not found."
-            find . -maxdepth 5 -type f | head -n 200
+            echo "ERROR: build.gradle was not found."
             exit 1
           fi
-
-          PROJECT_DIR=$(dirname "$FILE")
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Building: $FILE"
+          echo "dir=$(realpath "$(dirname "$FILE")")" >> "$GITHUB_OUTPUT"
 
       - name: Build JAR
-        working-directory: ${{ steps.project.outputs.project_dir }}
-        run: gradle --no-daemon clean build
+        shell: bash
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle --no-daemon clean build --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
-      - name: Show generated JAR files
-        working-directory: ${{ steps.project.outputs.project_dir }}
-        run: |
-          find build/libs -maxdepth 1 -type f -name '*.jar' -print
-          test -n "$(find build/libs -maxdepth 1 -type f -name '*.jar' -print -quit)"
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: MR-ROBOT-CLIENT-1.21.4
-          path: ${{ steps.project.outputs.project_dir }}/build/libs/*.jar
+          path: ${{ steps.project.outputs.dir }}/build/libs/*.jar
           if-no-files-found: error
