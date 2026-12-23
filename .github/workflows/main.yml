@@ -1,3 +1,4 @@
+
 name: Build MR ROBOT CLIENT
 
 on:
@@ -14,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Java 21
@@ -23,48 +24,48 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Find Gradle Wrapper
-        id: wrapper
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12.1'
+
+      - name: Find Project
+        id: project
         shell: bash
         run: |
-          GRADLEW=$(find . -type f -name gradlew | head -n 1)
+          FILE=$(find . -name build.gradle -o -name build.gradle.kts | head -n 1)
 
-          if [ -z "$GRADLEW" ]; then
-            echo "ERROR: gradlew not found in repository!"
-            echo "Upload the Gradle Wrapper files first."
+          if [ -z "$FILE" ]; then
+            echo "ERROR: build.gradle not found!"
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$GRADLEW")
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Found Gradle project: $PROJECT_DIR"
+          DIR=$(dirname "$FILE")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
       - name: Build JAR
-        working-directory: ${{ steps.wrapper.outputs.project_dir }}
-        run: |
-          chmod +x ./gradlew
-          ./gradlew clean build
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle clean build
 
-      - name: Package JAR into ZIP
-        shell: bash
+      - name: Package JAR
         run: |
           mkdir -p output
 
-          find "${{ steps.wrapper.outputs.project_dir }}" \
+          find "${{ steps.project.outputs.dir }}" \
             -type f -path "*/build/libs/*.jar" \
             ! -name "*-sources.jar" \
             ! -name "*-javadoc.jar" \
             -exec cp {} output/ \;
 
-          if [ -z "$(ls -A output)" ]; then
-            echo "ERROR: No JAR files found!"
+          test -n "$(ls -A output)" || {
+            echo "ERROR: No JAR found!"
             exit 1
-          fi
+          }
 
           cd output
           zip -j MR-ROBOT-CLIENT.zip *.jar
 
-      - name: Upload JAR and ZIP
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: MR-ROBOT-CLIENT
